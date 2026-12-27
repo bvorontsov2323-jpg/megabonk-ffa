@@ -1,6 +1,6 @@
 {
-  "id": 5,
+  "id": 6,
   "base": "5.2.1",
-  "sha256": "4bc0b743052dbcad5a3309f680de0b86f1a4835693a6758920abfb3a513c639a",
-  "note": "join friends without a code"
+  "sha256": "bbfe620abadbee5099bcb4aff6f91d2181a4a3ed5a44fae0ef0d884eed491fc0",
+  "note": "open rooms list, no code needed"
 }

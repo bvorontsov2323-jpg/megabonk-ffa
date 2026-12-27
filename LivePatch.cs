@@ -7,13 +7,16 @@ using MegabonkTogether;
 using MegabonkTogether.Common.Models;
 using MegabonkTogether.FreeForAll;
 using MegabonkTogether.Scripts;
+using MegabonkTogether.Scripts.Button;
 using MegabonkTogether.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Steamworks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Localization.Components;
 
 /// <summary>
 /// Everything changed since 5.2.1, sent into the running games by live.sh.
@@ -127,94 +130,160 @@ internal static class BossHealthPatch
 }
 
 /// <summary>
-/// Join a friend without typing the code: the host writes it into his Steam status, which only his Steam friends in the same game can read.
-/// Join with an empty code field takes the room of a friend.
+/// The open rooms of Steam friends as buttons instead of typing the code.
+/// The host writes the code into his Steam status, which only his Steam friends in the same game can read.
+/// Without any open room the code field stays, for people who are not friends on Steam.
 /// </summary>
 internal static class SteamRooms
 {
     private const string KEY = "ffa_room";
-    private static readonly ISynchronizationService synchronizationService = Plugin.Services.GetService<ISynchronizationService>();
+    private const int MAX_ROOMS = 4;
     private static readonly string prefix = typeof(Plugin).Assembly.GetName().Version.ToString(3) + ":";
-    private static float nextTick;
+    private static readonly ISynchronizationService synchronizationService = Plugin.Services.GetService<ISynchronizationService>();
+    private static readonly List<CustomButton> buttons = [];
+    private static List<(string Code, string Name)> rooms = [];
+    private static float nextRefresh;
     private static string published = "";
     private static bool hasFailed;
 
     public static void Tick()
     {
-        if (hasFailed || Time.unscaledTime < nextTick) return;
+        if (hasFailed || synchronizationService.HasNetplaySessionStarted() && published == "") return;
 
-        nextTick = Time.unscaledTime + 2f;
         try
         {
-            var mode = Plugin.Instance.Mode;
-            var isOpen = mode.Mode == NetworkModeType.Friendlies && mode.Role == Role.Host && !synchronizationService.HasNetplaySessionStarted();
-            var room = isOpen ? mode.RoomCode ?? "" : "";
-            if (room != published)
+            var isRefresh = Time.unscaledTime >= nextRefresh;
+            if (isRefresh)
             {
-                SteamFriends.SetRichPresence(KEY, room == "" ? "" : prefix + room);
-                published = room;
-                Plugin.Log.LogInfo(room == "" ? "[Live] Room hidden from Steam friends" : "[Live] Room visible for Steam friends");
+                nextRefresh = Time.unscaledTime + 2f;
+                Publish();
             }
 
-            var input = Plugin.Instance.NetworkTab == null ? null : GetInput(Plugin.Instance.NetworkTab);
-            if (input == null || !input.gameObject.activeInHierarchy) return;
-
-            var placeholder = input.placeholder?.GetComponent<TextMeshProUGUI>();
-            if (placeholder == null) return;
-
-            var text = Find(out _, out var friend) ? $"{friend}: press Join" : "No open room yet";
-            if (placeholder.text != text) placeholder.text = text;
+            ShowRooms(isRefresh);
         }
         catch (Exception ex)
         {
             hasFailed = true; // The code still works
+            Clear();
             Plugin.Log.LogWarning($"[Live] No rooms over Steam: {ex}");
         }
     }
 
-    public static bool Find(out string code, out string friend)
+    private static void Publish()
     {
+        var mode = Plugin.Instance.Mode;
+        var isOpen = mode.Mode == NetworkModeType.Friendlies && mode.Role == Role.Host && !synchronizationService.HasNetplaySessionStarted();
+        var room = isOpen ? mode.RoomCode ?? "" : "";
+        if (room == published) return;
+
+        SteamFriends.SetRichPresence(KEY, room == "" ? "" : prefix + room);
+        published = room;
+        Plugin.Log.LogInfo(room == "" ? "[Live] Room hidden from Steam friends" : "[Live] Room visible for Steam friends");
+    }
+
+    private static void ShowRooms(bool isRefresh)
+    {
+        var tab = Plugin.Instance.NetworkTab;
+        if (tab == null) return;
+
+        var host = Get<CustomButton>(tab, "hostButton");
+        var input = Get<TMP_InputField>(tab, "codeInput");
+        var join = Get<CustomButton>(tab, "joinButton");
+        var label = Get<GameObject>(tab, "codeLabel");
+        if (host == null || input == null || join == null || label == null) return;
+
+        if (!host.gameObject.activeInHierarchy)
+        {
+            Clear();
+            return;
+        }
+
+        if (isRefresh || buttons.Count == 0 && rooms.Count > 0)
+        {
+            var found = FindRooms();
+            if (!found.SequenceEqual(rooms) || buttons.Count != found.Count)
+            {
+                Clear();
+                rooms = found;
+                for (var i = 0; i < rooms.Count; i++) buttons.Add(CreateButton(tab, host.transform.parent, input, rooms[i], i));
+            }
+
+            label.GetComponent<TextMeshProUGUI>().text = rooms.Count > 0 ? "Open rooms:" : "No open rooms. Code:";
+        }
+
+        input.gameObject.SetActive(rooms.Count == 0);
+        join.gameObject.SetActive(rooms.Count == 0);
+    }
+
+    private static CustomButton CreateButton(NetworkMenuTab tab, Transform parent, TMP_InputField input, (string Code, string Name) room, int index)
+    {
+        var obj = GameObject.Instantiate(Plugin.Instance.GetMainMenu().btnPlay.gameObject);
+        obj.transform.SetParent(parent, false);
+
+        var original = obj.GetComponent<MyButtonNormal>();
+        if (original != null) UnityEngine.Object.DestroyImmediate(original);
+
+        var click = obj.GetComponentInChildren<UnityEngine.UI.Button>();
+        if (click != null) click.onClick = new();
+
+        var localize = obj.GetComponentInChildren<LocalizeStringEvent>();
+        if (localize != null) UnityEngine.Object.DestroyImmediate(localize);
+
+        var button = obj.AddComponent<CustomButton>();
+        button.SetOnClickAction(() =>
+        {
+            input.text = room.Code;
+            AccessTools.Method(typeof(NetworkMenuTab), "OnJoinClicked").Invoke(tab, null);
+        });
+
+        var text = obj.GetComponent<ButtonTextWrapper>();
+        text.t_text.text = room.Name;
+        text.t_text.fontSize = 26;
+
+        var rect = obj.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = new Vector2(index % 2 == 0 ? -120f : 120f, -80f - index / 2 * 55f);
+        rect.sizeDelta = new Vector2(230f, 50f);
+        obj.SetActive(true);
+        return button;
+    }
+
+    private static void Clear()
+    {
+        foreach (var button in buttons)
+        {
+            if (button != null) GameObject.Destroy(button.gameObject);
+        }
+
+        buttons.Clear();
+        rooms = [];
+    }
+
+    private static List<(string, string)> FindRooms()
+    {
+        var result = new List<(string, string)>();
         var count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < count && result.Count < MAX_ROOMS; i++)
         {
             var id = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
             var room = SteamFriends.GetFriendRichPresence(id, KEY);
             if (string.IsNullOrEmpty(room) || !room.StartsWith(prefix)) continue;
 
-            code = room.Substring(prefix.Length);
+            var code = room.Substring(prefix.Length);
             if (code.Length > 10 || !code.All(char.IsLetterOrDigit)) continue;
 
-            friend = SteamFriends.GetFriendPersonaName(id) ?? "Friend";
-            if (friend.Length > 14) friend = friend.Substring(0, 14);
-            return true;
+            var name = (SteamFriends.GetFriendPersonaName(id) ?? "Friend").Replace("<", "").Replace(">", "");
+            result.Add((code, name.Length > 14 ? name.Substring(0, 14) : name));
         }
 
-        code = friend = "";
-        return false;
+        return result;
     }
 
-    public static TMP_InputField GetInput(NetworkMenuTab tab) => AccessTools.Field(typeof(NetworkMenuTab), "codeInput").GetValue(tab) as TMP_InputField;
+    private static T Get<T>(NetworkMenuTab tab, string field) where T : class => AccessTools.Field(typeof(NetworkMenuTab), field).GetValue(tab) as T;
 }
 
 [HarmonyPatch(typeof(WindowManager), nameof(WindowManager.Update))]
 internal static class SteamRoomsTickPatch
 {
     public static void Postfix() => SteamRooms.Tick();
-}
-
-[HarmonyPatch(typeof(NetworkMenuTab), "OnJoinClicked")]
-internal static class JoinWithoutCodePatch
-{
-    public static void Prefix(NetworkMenuTab __instance)
-    {
-        try
-        {
-            var input = SteamRooms.GetInput(__instance);
-            if (input != null && string.IsNullOrWhiteSpace(input.text) && SteamRooms.Find(out var code, out _)) input.text = code;
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogWarning($"[Live] {ex}");
-        }
-    }
 }

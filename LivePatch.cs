@@ -24,6 +24,17 @@ using UnityEngine.Localization.Components;
 /// </summary>
 internal static class LivePatch
 {
+    /// <summary>
+    /// Called by LiveUpdater. A newer patch starts with empty static fields.
+    /// </summary>
+    public static void Load() => SpreadStart.Load();
+
+    public static void Unload()
+    {
+        ChoiceHud.SimulatedKey = KeyCode.None;
+        SpreadStart.Unload();
+        SteamRooms.Unload();
+    }
 }
 
 /// <summary>
@@ -146,10 +157,16 @@ internal static class SteamRooms
     private static List<(string Code, string Name)> rooms = [];
     private static float nextRefresh;
     private static string published = "";
+    private static string closedRoom = ""; // Its game has begun, the server lets nobody in anymore
+    private static bool isCodeWanted;
     private static bool hasFailed;
 
     public static void Tick()
     {
+        var code = Plugin.Instance.Mode.RoomCode ?? "";
+        if (code == "") closedRoom = "";
+        else if (synchronizationService.IsLoading() || synchronizationService.HasNetplaySessionStarted()) closedRoom = code;
+
         if (hasFailed || synchronizationService.HasNetplaySessionStarted() && published == "") return;
 
         try
@@ -173,10 +190,30 @@ internal static class SteamRooms
         }
     }
 
+    /// <summary>
+    /// The next patch shows the room again within 2 s
+    /// </summary>
+    public static void Unload()
+    {
+        try
+        {
+            Clear();
+            if (hasFailed) return;
+
+            SteamFriends.SetRichPresence(KEY, "");
+            SteamFriends.SetRichPresence(STATE_KEY, "");
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[Live] {ex.Message}");
+        }
+    }
+
     private static void Publish()
     {
         var mode = Plugin.Instance.Mode;
-        var isOpen = mode.Mode == NetworkModeType.Friendlies && mode.Role == Role.Host && !synchronizationService.HasNetplaySessionStarted();
+        var isOpen = mode.Mode == NetworkModeType.Friendlies && mode.Role == Role.Host && !synchronizationService.HasNetplaySessionStarted()
+            && mode.RoomCode != closedRoom && (GameManager.Instance == null || GameManager.Instance.player == null);
         var room = isOpen ? mode.RoomCode ?? "" : "";
         if (room == published) return;
 
@@ -225,6 +262,7 @@ internal static class SteamRooms
 
         if (!host.gameObject.activeInHierarchy)
         {
+            isCodeWanted = false;
             Clear();
             return;
         }
@@ -232,21 +270,37 @@ internal static class SteamRooms
         if (isRefresh || buttons.Count == 0 && rooms.Count > 0)
         {
             var found = FindRooms();
-            if (!found.SequenceEqual(rooms) || buttons.Count != found.Count)
+            if (!found.SequenceEqual(rooms) || buttons.Count != (found.Count == 0 ? 0 : found.Count + 1))
             {
                 Clear();
                 rooms = found;
-                for (var i = 0; i < rooms.Count; i++) buttons.Add(CreateButton(tab, host.transform.parent, input, rooms[i], i));
+                for (var i = 0; i < rooms.Count; i++)
+                {
+                    var room = rooms[i];
+                    buttons.Add(CreateButton(host.transform.parent, room.Name, i, () =>
+                    {
+                        input.text = room.Code;
+                        AccessTools.Method(typeof(NetworkMenuTab), "OnJoinClicked").Invoke(tab, null);
+                    }));
+                }
+
+                // The room of a friend's friend is not in the list
+                if (rooms.Count > 0) buttons.Add(CreateButton(host.transform.parent, "Enter code", rooms.Count, () => isCodeWanted = true));
             }
 
-            label.GetComponent<TextMeshProUGUI>().text = rooms.Count > 0 ? "Open rooms:" : "No open rooms yet. Code:";
+            label.GetComponent<TextMeshProUGUI>().text = rooms.Count == 0 ? "No open rooms yet. Code:" : isCodeWanted ? "Code:" : "Open rooms:";
         }
 
-        input.gameObject.SetActive(rooms.Count == 0);
-        join.gameObject.SetActive(rooms.Count == 0);
+        var isCodeShown = rooms.Count == 0 || isCodeWanted;
+        input.gameObject.SetActive(isCodeShown);
+        join.gameObject.SetActive(isCodeShown);
+        foreach (var button in buttons)
+        {
+            if (button != null) button.gameObject.SetActive(!isCodeShown);
+        }
     }
 
-    private static CustomButton CreateButton(NetworkMenuTab tab, Transform parent, TMP_InputField input, (string Code, string Name) room, int index)
+    private static CustomButton CreateButton(Transform parent, string label, int index, Action onClick)
     {
         var obj = GameObject.Instantiate(Plugin.Instance.GetMainMenu().btnPlay.gameObject);
         obj.transform.SetParent(parent, false);
@@ -261,14 +315,10 @@ internal static class SteamRooms
         if (localize != null) UnityEngine.Object.DestroyImmediate(localize);
 
         var button = obj.AddComponent<CustomButton>();
-        button.SetOnClickAction(() =>
-        {
-            input.text = room.Code;
-            AccessTools.Method(typeof(NetworkMenuTab), "OnJoinClicked").Invoke(tab, null);
-        });
+        button.SetOnClickAction(onClick);
 
         var text = obj.GetComponent<ButtonTextWrapper>();
-        text.t_text.text = room.Name;
+        text.t_text.text = label;
         text.t_text.fontSize = 26;
 
         var rect = obj.GetComponent<RectTransform>();
@@ -335,6 +385,25 @@ internal static class SteamRoomsTickPatch
 }
 
 /// <summary>
+/// The same cast when the character window is closed. The confirm button stayed grey after leaving a room.
+/// </summary>
+[HarmonyPatch(typeof(WindowManager), nameof(WindowManager.WindowClosed))]
+internal static class CharacterWindowClosedPatch
+{
+    public static Exception Finalizer(Exception __exception, Window closedWindow)
+    {
+        if (__exception is not NullReferenceException) return __exception;
+
+        var confirm = closedWindow == null ? null : closedWindow.GetComponent<CharacterMenu>()?.b_confirm;
+        if (confirm == null) return null;
+
+        confirm.state = MyButton.EButtonState.Active;
+        confirm.RefreshState();
+        return null;
+    }
+}
+
+/// <summary>
 /// Everybody came out of the same portal. Now each player starts in his own quarter of the map.
 /// Every game moves only its own player; the others see it through the usual position updates.
 /// </summary>
@@ -353,6 +422,23 @@ internal static class SpreadStart
     private static Vector3 from;
     private static Vector3? target;
     private static float checkTime;
+
+    private const string KEPT = "ffa_spread";
+
+    public static void Unload() => AppDomain.CurrentDomain.SetData(KEPT, isWaiting ? new[] { from.x, from.y, from.z } : null);
+
+    /// <summary>
+    /// The patch was replaced while waiting at the portal
+    /// </summary>
+    public static void Load()
+    {
+        if (AppDomain.CurrentDomain.GetData(KEPT) is not float[] kept || kept.Length != 3) return;
+
+        AppDomain.CurrentDomain.SetData(KEPT, null);
+        from = new Vector3(kept[0], kept[1], kept[2]);
+        portal = UnityEngine.Object.FindObjectOfType<SpawnPlayerPortal>();
+        isWaiting = true;
+    }
 
     public static void Postfix(SpawnPlayerPortal __instance)
     {
@@ -583,7 +669,6 @@ internal static class RoomsScreen
 
             if (friendlies.gameObject.activeInHierarchy && !isSettingsWanted)
             {
-                Plugin.Instance.Mode.Mode = NetworkModeType.Friendlies;
                 Call(tab, "UpdateModalContents", false);
                 Call(tab, "UpdateFriendliesUI", true);
             }

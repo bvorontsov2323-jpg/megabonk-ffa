@@ -1,6 +1,6 @@
 {
-  "id": 3,
+  "id": 4,
   "base": "5.2.1",
-  "sha256": "",
-  "note": "--off"
+  "sha256": "d8abe1b781822b1675a95226b1ef8f11634f66ecf53c94c3fdd0234cedb20e2a",
+  "note": "chests cost gold and open once, a boss for every player"
 }

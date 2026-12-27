@@ -1,6 +1,6 @@
 {
-  "id": 6,
+  "id": 7,
   "base": "5.2.1",
-  "sha256": "bbfe620abadbee5099bcb4aff6f91d2181a4a3ed5a44fae0ef0d884eed491fc0",
-  "note": "open rooms list, no code needed"
+  "sha256": "01de26ed7b1f1ea8e3e5af3cc676e1d76f4e9987c746444c413fadf57f12247a",
+  "note": "spread start, glued player fixed, ban and refresh counters"
 }

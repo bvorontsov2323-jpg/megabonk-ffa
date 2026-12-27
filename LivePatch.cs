@@ -285,5 +285,177 @@ internal static class SteamRooms
 [HarmonyPatch(typeof(WindowManager), nameof(WindowManager.Update))]
 internal static class SteamRoomsTickPatch
 {
-    public static void Postfix() => SteamRooms.Tick();
+    public static void Postfix()
+    {
+        SteamRooms.Tick();
+        SpreadStart.Tick();
+        ChoiceCounters.Tick();
+    }
+}
+
+/// <summary>
+/// Everybody came out of the same portal. Now each player starts in his own quarter of the map.
+/// Every game moves only its own player; the others see it through the usual position updates.
+/// </summary>
+[HarmonyPatch(typeof(SpawnPlayerPortal), nameof(SpawnPlayerPortal.StartPortal))]
+internal static class SpreadStart
+{
+    private const float RADIUS = 0.25f; // Of the map size, from the middle
+    private const float PORTAL_TIME = 2.5f;
+    private static readonly ISynchronizationService synchronizationService = Plugin.Services.GetService<ISynchronizationService>();
+    private static readonly IPlayerManagerService playerManagerService = Plugin.Services.GetService<IPlayerManagerService>();
+    private static SpawnPlayerPortal portal;
+    private static float timer;
+
+    public static void Postfix(SpawnPlayerPortal __instance)
+    {
+        portal = __instance;
+        timer = 0f;
+    }
+
+    public static void Tick()
+    {
+        if (portal is null) return;
+
+        try
+        {
+            if (portal == null)
+            {
+                portal = null;
+                return;
+            }
+
+            if (!Rules.InRun || !synchronizationService.HasNetplaySessionStarted()) return;
+
+            timer += Time.deltaTime; // Stands still while waiting for the others
+            if (timer < PORTAL_TIME || portal.movePlayer) return;
+
+            var from = portal.transform.position;
+            portal = null;
+            Move(from);
+        }
+        catch (Exception ex)
+        {
+            portal = null;
+            Plugin.Log.LogWarning($"[Live] Start position: {ex}");
+        }
+    }
+
+    private static void Move(Vector3 from)
+    {
+        var movement = PlayerMovement.Instance;
+        var size = Plugin.Instance.OriginalWorldSize;
+        var ids = playerManagerService.GetAllPlayers().Select(p => p.ConnectionId).OrderBy(id => id).ToList();
+        var index = ids.IndexOf(playerManagerService.GetLocalPlayer().ConnectionId);
+        if (movement == null || size.x <= 0f || ids.Count < 2 || index < 0) return;
+
+        var start = (playerManagerService.GetSeed() % 360 + 360) % 360;
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            // The first try is the exact spot, then wider around it but inside the own part of the circle
+            var spread = attempt / 60f;
+            var angle = (start + 360f * index / ids.Count + UnityEngine.Random.Range(-1f, 1f) * spread * 120f / ids.Count) * Mathf.Deg2Rad;
+            var radius = size.x * (RADIUS + UnityEngine.Random.Range(-0.08f, 0.08f) * spread);
+            var above = new Vector3(Mathf.Cos(angle) * radius, from.y + 150f, Mathf.Sin(angle) * radius);
+
+            // Whatever is hit first has to be flat ground, not a tree, a rock or a roof
+            if (!Physics.Raycast(above, Vector3.down, out var hit, 300f, movement.whatIsGround)) continue;
+            if ((movement.whatIsGroundOnly.value & (1 << hit.collider.gameObject.layer)) == 0 || hit.normal.y < 0.9f) continue;
+            if (Mathf.Abs(hit.point.y - from.y) > 60f) continue;
+            if (Physics.CheckSphere(hit.point + Vector3.up * 3f, 1.5f, movement.whatIsGround)) continue;
+
+            movement.TeleportPlayer(hit.point + Vector3.up * 2.5f);
+            Plugin.Log.LogInfo($"[Live] Start {index + 1} of {ids.Count}: {hit.point}, map {size.x}, try {attempt + 1}");
+            return;
+        }
+
+        Plugin.Log.LogWarning($"[Live] No free start position, map {size.x}: stays at the portal");
+    }
+}
+
+/// <summary>
+/// Rocket.FixedUpdate asks for the position of the rocket's owner, but on clients nobody took the request back.
+/// From then on the client took his own position from the owner of the rocket: for the others he was glued to him.
+/// </summary>
+[HarmonyPatch(typeof(Rocket), nameof(Rocket.FixedUpdate))]
+internal static class RocketRequestPatch
+{
+    private static readonly ISynchronizationService synchronizationService = Plugin.Services.GetService<ISynchronizationService>();
+    private static readonly IPlayerManagerService playerManagerService = Plugin.Services.GetService<IPlayerManagerService>();
+
+    public static void Postfix(Rocket __instance)
+    {
+        if (!synchronizationService.HasNetplaySessionStarted() || (synchronizationService.IsServerMode() ?? false)) return;
+        if (playerManagerService.GetNetPlayerByWeapon(__instance.weaponBase) != null) playerManagerService.UnqueueNetplayerPositionRequest();
+    }
+}
+
+/// <summary>
+/// A request lives inside one call. Whatever is left when we send our own position was forgotten (an exception on the way).
+/// </summary>
+[HarmonyPatch(typeof(PlayerManagerService), nameof(PlayerManagerService.GetLocalPlayerUpdate))]
+internal static class ForgottenRequestsPatch
+{
+    private static float nextLog;
+
+    public static void Prefix(PlayerManagerService __instance)
+    {
+        var count = 0;
+        while (count < 10000 && __instance.PeakNetplayerPositionRequest().HasValue)
+        {
+            __instance.UnqueueNetplayerPositionRequest();
+            count++;
+        }
+
+        if (count == 0 || Time.unscaledTime < nextLog) return;
+
+        nextLog = Time.unscaledTime + 30f;
+        Plugin.Log.LogWarning($"[Live] {count} forgotten position requests removed");
+    }
+}
+
+/// <summary>
+/// How many bans, skips and refreshes are left, on the button itself: the number of the game is tiny and hidden by the frame
+/// </summary>
+internal static class ChoiceCounters
+{
+    private static bool hasFailed;
+
+    public static void Tick()
+    {
+        if (hasFailed || !Rules.InRun) return;
+
+        try
+        {
+            var window = UiManager.Instance?.encounterWindows?.activeEncounterWindow;
+            var screen = window == null ? null : window.GetComponent<LevelupScreen>();
+            var inventory = GameManager.Instance?.player?.inventory;
+            if (screen == null || inventory == null) return;
+
+            Show(screen.b_refresh, inventory.refreshes);
+            Show(screen.b_skip, inventory.skips);
+            Show(screen.b_banish, inventory.banishes);
+        }
+        catch (Exception ex)
+        {
+            hasFailed = true;
+            Plugin.Log.LogWarning($"[Live] Counters: {ex}");
+        }
+    }
+
+    private static void Show(MyButtonOffersUtility button, int left)
+    {
+        if (button == null || !button.gameObject.activeInHierarchy) return;
+
+        var wrapper = button.GetComponentInChildren<ButtonTextWrapper>();
+        var text = wrapper == null ? null : wrapper.t_text;
+        if (text == null || !(text.text ?? "").StartsWith("[")) return; // The key is written first
+
+        var wanted = $"{text.text.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd()} {left}";
+        if (text.text == wanted) return;
+
+        text.text = wanted;
+        text.ForceMeshUpdate();
+        wrapper.Refresh();
+    }
 }

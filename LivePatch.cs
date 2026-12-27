@@ -191,7 +191,7 @@ internal static class SteamRooms
     /// </summary>
     private static void CheckFriends()
     {
-        SteamFriends.SetRichPresence(STATE_KEY, $"{prefix}9 sees {rooms.Count}");
+        SteamFriends.SetRichPresence(STATE_KEY, $"{prefix}{LiveUpdater.CurrentId} sees {rooms.Count}");
 
         var app = SteamUtils.GetAppID().m_AppId;
         var count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
@@ -239,7 +239,7 @@ internal static class SteamRooms
                 for (var i = 0; i < rooms.Count; i++) buttons.Add(CreateButton(tab, host.transform.parent, input, rooms[i], i));
             }
 
-            label.GetComponent<TextMeshProUGUI>().text = rooms.Count > 0 ? "Open rooms:" : "No open rooms. Code:";
+            label.GetComponent<TextMeshProUGUI>().text = rooms.Count > 0 ? "Open rooms:" : "No open rooms yet. Code:";
         }
 
         input.gameObject.SetActive(rooms.Count == 0);
@@ -319,6 +319,7 @@ internal static class SteamRoomsTickPatch
     public static void Postfix()
     {
         SteamRooms.Tick();
+        RoomsScreen.Tick();
         SpreadStart.Tick();
         ChoiceCounters.Tick();
     }
@@ -332,47 +333,86 @@ internal static class SteamRoomsTickPatch
 internal static class SpreadStart
 {
     private const float RADIUS = 0.25f; // Of the map size, from the middle
-    private const float PORTAL_TIME = 2.5f;
+    private const float MAX_WAIT = 15f;
     private static readonly ISynchronizationService synchronizationService = Plugin.Services.GetService<ISynchronizationService>();
     private static readonly IPlayerManagerService playerManagerService = Plugin.Services.GetService<IPlayerManagerService>();
     private static SpawnPlayerPortal portal;
+    private static bool isWaiting;
+    private static bool wasMoving;
     private static float timer;
+    private static float doneTime;
+    private static Vector3 from;
+    private static Vector3? target;
+    private static float checkTime;
 
     public static void Postfix(SpawnPlayerPortal __instance)
     {
         portal = __instance;
-        timer = 0f;
+        from = __instance.transform.position;
+        isWaiting = true;
+        wasMoving = false;
+        timer = doneTime = 0f;
+        target = null;
     }
 
+    /// <summary>
+    /// The portal opens, then drags the player out of it for a second. Moving him earlier would be undone.
+    /// Without the animation the game destroys the portal at once.
+    /// </summary>
     public static void Tick()
     {
-        if (portal is null) return;
+        if (!isWaiting && target == null) return;
 
         try
         {
-            if (portal == null)
+            if (!Rules.InRun || !synchronizationService.HasNetplaySessionStarted()) return;
+
+            if (target != null)
             {
-                portal = null;
+                CheckArrival();
                 return;
             }
 
-            if (!Rules.InRun || !synchronizationService.HasNetplaySessionStarted()) return;
-
             timer += Time.deltaTime; // Stands still while waiting for the others
-            if (timer < PORTAL_TIME || portal.movePlayer) return;
+            var isMoving = portal != null && portal.movePlayer;
+            wasMoving |= isMoving;
+            var isDone = portal == null || wasMoving && !isMoving || timer > MAX_WAIT;
+            doneTime = isDone ? doneTime + Time.deltaTime : 0f;
+            if (doneTime < 0.3f) return;
 
-            var from = portal.transform.position;
+            isWaiting = false;
             portal = null;
-            Move(from);
+            Move();
         }
         catch (Exception ex)
         {
-            portal = null;
+            isWaiting = false;
+            target = null;
             Plugin.Log.LogWarning($"[Live] Start position: {ex}");
         }
     }
 
-    private static void Move(Vector3 from)
+    private static void CheckArrival()
+    {
+        if (Time.time < checkTime) return;
+
+        var player = PlayerMovement.Instance;
+        var wanted = target.Value;
+        target = null;
+        if (player == null) return;
+
+        var offset = player.transform.position - wanted;
+        offset.y = 0f;
+        var isThere = offset.magnitude < 40f;
+        Plugin.Log.LogInfo($"[Live] Start: {(isThere ? "arrived" : "did not arrive, moved again")}, {player.transform.position}");
+        if (isThere) return;
+
+        player.rb.position = wanted;
+        player.transform.position = wanted;
+        player.rb.velocity = Vector3.zero;
+    }
+
+    private static void Move()
     {
         var movement = PlayerMovement.Instance;
         var size = Plugin.Instance.OriginalWorldSize;
@@ -395,8 +435,10 @@ internal static class SpreadStart
             if (Mathf.Abs(hit.point.y - from.y) > 60f) continue;
             if (Physics.CheckSphere(hit.point + Vector3.up * 3f, 1.5f, movement.whatIsGround)) continue;
 
-            movement.TeleportPlayer(hit.point + Vector3.up * 2.5f);
-            Plugin.Log.LogInfo($"[Live] Start {index + 1} of {ids.Count}: {hit.point}, map {size.x}, try {attempt + 1}");
+            target = hit.point + Vector3.up * 2.5f;
+            checkTime = Time.time + 0.7f;
+            movement.TeleportPlayer(target.Value);
+            Plugin.Log.LogInfo($"[Live] Start {index + 1} of {ids.Count}: {hit.point}, {(hit.point - from).magnitude:0} m from the portal, map {size.x}, try {attempt + 1}");
             return;
         }
 
@@ -489,4 +531,111 @@ internal static class ChoiceCounters
         text.ForceMeshUpdate();
         wrapper.Refresh();
     }
+}
+
+/// <summary>
+/// The mod button opens the rooms at once, with "Create room" above them. The name and the settings are one button away.
+/// The number of the live patch stands on the mod button, to compare it with the others.
+/// </summary>
+internal static class RoomsScreen
+{
+    private static bool hasFailed;
+    private static bool isSettingsWanted;
+    private static int lastTab;
+
+    public static void Tick()
+    {
+        if (hasFailed || Rules.InRun) return;
+
+        try
+        {
+            ShowPatchNumber();
+
+            var tab = Plugin.Instance.NetworkTab;
+            if (tab == null) return;
+
+            if (tab.GetInstanceID() != lastTab)
+            {
+                lastTab = tab.GetInstanceID();
+                isSettingsWanted = false;
+            }
+
+            var friendlies = Get<CustomButton>(tab, "friendliesButton");
+            var back = Get<CustomButton>(tab, "friendliesBackButton");
+            var host = Get<CustomButton>(tab, "hostButton");
+            var close = Get<CustomButton>(tab, "closeButton");
+            if (friendlies == null || back == null || host == null || close == null) return;
+
+            SetText(friendlies, "Rooms");
+            SetText(back, "Settings");
+            SetText(host, "Create room");
+            var title = Get<GameObject>(tab, "friendliesTitle").GetComponent<TextMeshProUGUI>();
+            if (title.text != "Rooms") title.text = "Rooms";
+
+            if (friendlies.gameObject.activeInHierarchy && !isSettingsWanted)
+            {
+                Plugin.Instance.Mode.Mode = NetworkModeType.Friendlies;
+                Call(tab, "UpdateModalContents", false);
+                Call(tab, "UpdateFriendliesUI", true);
+            }
+
+            // Both at the bottom: close on the left, settings on the right
+            var isRooms = host.gameObject.activeInHierarchy;
+            if (isRooms && !close.gameObject.activeSelf) close.gameObject.SetActive(true);
+            if (!isRooms && close.gameObject.activeSelf && !friendlies.gameObject.activeSelf) close.gameObject.SetActive(false);
+            Place(close, isRooms ? -160f : 0f);
+            Place(back, 160f);
+        }
+        catch (Exception ex)
+        {
+            hasFailed = true;
+            Plugin.Log.LogWarning($"[Live] Rooms screen: {ex}");
+        }
+    }
+
+    public static void OnSettings() => isSettingsWanted = true;
+
+    public static void OnRooms() => isSettingsWanted = false;
+
+    private static void ShowPatchNumber()
+    {
+        var button = Plugin.Instance.PlayTogetherButton;
+        if (button == null) return;
+
+        var wrapper = button.GetComponent<ButtonTextWrapper>();
+        var version = wrapper == null || wrapper.t_text == null ? null : wrapper.t_text.transform.Find("VersionText");
+        var text = version == null ? null : version.GetComponent<TextMeshProUGUI>();
+        if (text == null || LiveUpdater.CurrentId == 0) return;
+
+        var wanted = $"v{typeof(Plugin).Assembly.GetName().Version.ToString(3)} FFA #{LiveUpdater.CurrentId}";
+        if (text.text != wanted) text.text = wanted;
+    }
+
+    private static void SetText(CustomButton button, string wanted)
+    {
+        var text = button.GetComponent<ButtonTextWrapper>().t_text;
+        if (text.text != wanted) text.text = wanted;
+    }
+
+    private static void Place(CustomButton button, float x)
+    {
+        var rect = button.GetComponent<RectTransform>();
+        if (rect.anchoredPosition.x != x) rect.anchoredPosition = new Vector2(x, rect.anchoredPosition.y);
+    }
+
+    private static void Call(NetworkMenuTab tab, string method, bool value) => AccessTools.Method(typeof(NetworkMenuTab), method).Invoke(tab, [value]);
+
+    private static T Get<T>(NetworkMenuTab tab, string field) where T : class => AccessTools.Field(typeof(NetworkMenuTab), field).GetValue(tab) as T;
+}
+
+[HarmonyPatch(typeof(NetworkMenuTab))]
+internal static class RoomsScreenPatches
+{
+    [HarmonyPrefix]
+    [HarmonyPatch("OnFriendliesBackClicked")]
+    public static void Back_Prefix() => RoomsScreen.OnSettings();
+
+    [HarmonyPrefix]
+    [HarmonyPatch("OnFriendliesClicked")]
+    public static void Friendlies_Prefix() => RoomsScreen.OnRooms();
 }

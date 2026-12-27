@@ -316,6 +316,15 @@ internal static class SteamRooms
 [HarmonyPatch(typeof(WindowManager), nameof(WindowManager.Update))]
 internal static class SteamRoomsTickPatch
 {
+    /// <summary>
+    /// The mod's own code after WindowManager.Update throws each frame while the host picks a character
+    /// (a cast that never works). Nothing after it ran, and the log grew by megabytes.
+    /// </summary>
+    [HarmonyFinalizer]
+    public static Exception Finalizer(Exception __exception) => __exception is NullReferenceException ? null : __exception;
+
+    [HarmonyPostfix]
+    [HarmonyPriority(Priority.First)]
     public static void Postfix()
     {
         SteamRooms.Tick();

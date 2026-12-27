@@ -10,5 +10,8 @@ namespace MegabonkTogether.Common.Messages
         public int MapTierIndex { get; set; }
         public int MusicTrackIndex { get; set; }
         public string ChallengeName { get; set; }
+        public float ForestSize { get; set; }
+        public bool IsEndless { get; set; }
+        public float EndlessGrowth { get; set; }
     }
 }

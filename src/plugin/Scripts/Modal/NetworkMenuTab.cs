@@ -548,6 +548,7 @@ namespace MegabonkTogether.Scripts
 
             randomButton = randomButtonObj.AddComponent<CustomButton>();
             randomButton.SetOnClickAction(OnRandomClicked);
+            randomButtonObj.SetActive(false); // Other players do not have this version
 
             var randomTextWrapper = randomButtonObj.GetComponent<ButtonTextWrapper>();
             randomTextWrapper.t_text.text = "Random";
@@ -1016,7 +1017,7 @@ namespace MegabonkTogether.Scripts
 
         private void UpdateModalContents(bool isVisible)
         {
-            randomButton.gameObject.SetActive(isVisible);
+            randomButton.gameObject.SetActive(false); // Other players do not have this version
             friendliesButton.gameObject.SetActive(isVisible);
             netplayOptionsButton.gameObject.SetActive(isVisible);
             closeButton.gameObject.SetActive(isVisible);
@@ -1039,7 +1040,7 @@ namespace MegabonkTogether.Scripts
         {
             netplayOptionsTitle.SetActive(isVisible);
             saveToggleSetting.SetActive(isVisible);
-            sharedExpToggleSetting.SetActive(isVisible);
+            sharedExpToggleSetting.SetActive(false); // Free for all only
             netplayOptionsBackButton.gameObject.SetActive(isVisible);
         }
 

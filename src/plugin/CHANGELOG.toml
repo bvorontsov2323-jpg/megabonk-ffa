@@ -6,6 +6,12 @@
 #     "Change 2 description",
 # ]
 
+[version."5.2.0"]
+changes = [
+    "FFA: big forest, endless run, shared difficulty, choices on top without pause",
+    "The mod now updates itself"
+]
+
 [version."5.1.1"]
 changes = [
     "Fixed chest soft lock (Shared Experience): Chests could end up with only the banish button",

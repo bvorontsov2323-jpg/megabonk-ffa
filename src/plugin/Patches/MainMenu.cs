@@ -31,6 +31,9 @@ namespace MegabonkTogether.Patches
             var go = UnityEngine.Object.Instantiate(playBtn.gameObject);
 
             var originalButton = go.GetComponent<MyButtonNormal>();
+            var background = originalButton?.background;
+            var defaultColor = originalButton?.defaultColor ?? UnityEngine.Color.white;
+            var hoverColor = originalButton?.hoverColor ?? UnityEngine.Color.white;
             if (originalButton != null)
             {
                 UnityEngine.Object.DestroyImmediate(originalButton);
@@ -43,6 +46,9 @@ namespace MegabonkTogether.Patches
             }
 
             var customButton = go.AddComponent<PlayTogetherButton>();
+            customButton.background = background; // Used by the hover effect of the base class
+            customButton.defaultColor = defaultColor;
+            customButton.hoverColor = hoverColor;
             customButton.SetMainMenu(__instance);
 
             var textWrapper = go.GetComponent<ButtonTextWrapper>();
@@ -59,13 +65,14 @@ namespace MegabonkTogether.Patches
             versionTmp.fontSize = tmpText.fontSize * 0.45f;
             versionTmp.alignment = tmpText.alignment;
             versionTmp.color = tmpText.color;
-            versionTmp.text = $"v{MyPluginInfo.PLUGIN_VERSION}";
+            versionTmp.text = $"v{MyPluginInfo.PLUGIN_VERSION} FFA";
 
 
             go.transform.SetParent(playBtn.transform.parent);
 
             Plugin.Instance.PlayTogetherButton = customButton;
             Plugin.Instance.SetMainMenu(__instance);
+            FreeForAll.SelfTest.TryStart();
 
             if (autoUpdaterService.IsCustomBuild() && autoUpdaterService.IsAnUpdateAvailable())
             {
@@ -79,8 +86,7 @@ namespace MegabonkTogether.Patches
                 if (string.IsNullOrEmpty(ModConfig.PreviousVersion.Value) && !autoUpdaterService.IsCustomBuild())
                 {
                     Plugin.Log.LogInfo("First time with changelog system detected");
-                    ModConfig.ShowChangelog.Value = true;
-                    ModConfig.PreviousVersion.Value = "1.0.0";
+                    ModConfig.PreviousVersion.Value = MyPluginInfo.PLUGIN_VERSION; // The old changes are of no interest here
                     ModConfig.Save();
                 }
 

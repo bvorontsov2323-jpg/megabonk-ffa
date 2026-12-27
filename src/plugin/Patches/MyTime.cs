@@ -18,6 +18,11 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(MyTime.Pause))]
         public static bool Pause_Postfix()
         {
+            if (FreeForAll.SelfTest.IsActive)
+            {
+                return false;
+            }
+
             if (!synchronizationService.HasNetplaySessionStarted())
             {
                 return true;

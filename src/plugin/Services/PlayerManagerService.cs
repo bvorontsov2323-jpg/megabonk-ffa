@@ -395,6 +395,7 @@ namespace MegabonkTogether.Services
                 //Xp = (uint)Math.Max(0, player.inventory.playerXp.xp),
                 Shield = (uint)Math.Max(0, player.inventory.playerHealth.shield),
                 MaxShield = (uint)Math.Max(0, player.inventory.playerHealth.maxShield),
+                Difficulty = FreeForAll.SharedDifficulty.Own,
                 Inventory = player.inventory.ToInventoryInfos(),
                 Name = Configuration.ModConfig.PlayerName.Value
             };

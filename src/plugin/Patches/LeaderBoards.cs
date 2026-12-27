@@ -17,7 +17,7 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(Leaderboards.UploadScore))]
         public static bool UploadScore_Prefix()
         {
-            if (!synchronizationService.HasNetplaySessionInitialized())
+            if (!FreeForAll.Rules.InLobby)
             {
                 return true;
             }

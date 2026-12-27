@@ -1,0 +1,47 @@
+using Assets.Scripts.Saves___Serialization.Progression.Achievements;
+using Assets.Scripts.Saves___Serialization.Progression.Unlocks;
+using HarmonyLib;
+using MegabonkTogether.Configuration;
+
+namespace MegabonkTogether.FreeForAll
+{
+    /// <summary>
+    /// Everything is unlocked and enabled in netplay, whatever the save file and its toggles say.
+    /// Nothing is written to the save.
+    /// </summary>
+    [HarmonyPatch(typeof(MyAchievements))]
+    internal static class UnlockPatches
+    {
+        private static bool IsActive => ModConfig.UnlockEverything.Value && Rules.InLobby;
+
+        /// <summary>
+        /// Used to build the pools of a run. isEnabled is false for the unfinished content of the game.
+        /// </summary>
+        [HarmonyPrefix]
+        [HarmonyPatch(nameof(MyAchievements.IsAvailable))]
+        public static bool IsAvailable_Prefix(UnlockableBase __0, ref bool __result)
+        {
+            if (__0 == null || !IsActive)
+            {
+                return true;
+            }
+
+            __result = __0.isEnabled;
+            return false;
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(nameof(MyAchievements.IsPurchased))]
+        public static void IsPurchased_Postfix(UnlockableBase __0, ref bool __result)
+        {
+            if (__0 != null && IsActive) __result = true;
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(nameof(MyAchievements.IsUnlocked), [typeof(UnlockableBase), typeof(string)], [ArgumentType.Normal, ArgumentType.Ref])]
+        public static void IsUnlocked_Postfix(UnlockableBase __0, ref bool __result)
+        {
+            if (__0 != null && IsActive) __result = true;
+        }
+    }
+}

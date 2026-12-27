@@ -105,6 +105,7 @@ namespace MegabonkTogether
             Log.LogInfo($"Plugin {MyPluginInfo.PLUGIN_GUID} is loaded!");
 
             ModConfig.Initialize(Config);
+            FreeForAll.SelfTest.Initialize();
             Log.LogInfo($"Player name set to: {ModConfig.PlayerName.Value}");
 
             ClassInjector.RegisterTypeInIl2Cpp<NetPlayer>();

@@ -34,6 +34,11 @@ namespace MegabonkTogether.Patches
                 return;
             }
 
+            if (FreeForAll.ChoiceHud.IsEnabled) // The player can still run and fight, no need for invincibility
+            {
+                return;
+            }
+
             if (!GameManager.Instance.player.playerInput.CanInput())
             {
                 Plugin.Log.LogInfo("Player cannot input, skipping invincibility on level up screen open.");

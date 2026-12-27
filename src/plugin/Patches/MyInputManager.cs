@@ -7,8 +7,6 @@ namespace MegabonkTogether.Patches
     [HarmonyPatch(typeof(MyInputManager))]
     internal static class MyInputManagerPatches
     {
-        private static readonly IAutoUpdaterService autoUpdaterService = Plugin.Services.GetService<IAutoUpdaterService>();
-
         /// <summary>
         /// Prevent input when an update is available
         /// </summary>
@@ -16,7 +14,7 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(MyInputManager.GetButtonDown))]
         public static bool GetButtonDown_Prefix(ref bool __result)
         {
-            if (autoUpdaterService.IsAnUpdateAvailable())
+            if (Scripts.Modal.UpdateAvailableModal.IsShown)
             {
                 __result = false;
                 return false;
@@ -31,7 +29,7 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(MyInputManager.GetButtonUp))]
         public static bool GetButtonUp_Prefix(ref bool __result)
         {
-            if (autoUpdaterService.IsAnUpdateAvailable())
+            if (Scripts.Modal.UpdateAvailableModal.IsShown)
             {
                 __result = false;
                 return false;
@@ -46,7 +44,7 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(MyInputManager.GetButton))]
         public static bool GetButton_Prefix(ref bool __result)
         {
-            if (autoUpdaterService.IsAnUpdateAvailable())
+            if (Scripts.Modal.UpdateAvailableModal.IsShown)
             {
                 __result = false;
                 return false;

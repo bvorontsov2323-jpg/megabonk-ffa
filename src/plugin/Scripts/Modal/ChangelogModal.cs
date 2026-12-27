@@ -289,7 +289,7 @@ namespace MegabonkTogether.Scripts.Modal
             }
 
             AudioManager.Instance?.PlaySfx(AudioManager.Instance.uiSelect.sounds[0]);
-            ModConfig.PreviousVersion.Value = autoUpdaterService.GetCurrentVersion();
+            ModConfig.PreviousVersion.Value = MyPluginInfo.PLUGIN_VERSION;
             ModConfig.ShowChangelog.Value = false;
             ModConfig.Save();
             CloseModal();

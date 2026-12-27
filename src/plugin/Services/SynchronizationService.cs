@@ -3755,17 +3755,25 @@ namespace MegabonkTogether.Services
                 StageData = runConfig.stageData.name,
                 MapTierIndex = runConfig.mapTierIndex,
                 MusicTrackIndex = runConfig.musicTrackIndex,
-                ChallengeName = runConfig.challenge?.name ?? ""
+                ChallengeName = runConfig.challenge?.name ?? "",
+                ForestSize = FreeForAll.BigForest.HostSize,
+                IsEndless = Configuration.ModConfig.EndlessRun.Value,
+                EndlessGrowth = FreeForAll.EndlessRun.HostGrowth
             };
 
             var isHost = IsServerMode() ?? false;
             if (isHost)
             {
+                FreeForAll.BigForest.SetSessionSize(FreeForAll.BigForest.HostSize);
+                FreeForAll.EndlessRun.SetSession(Configuration.ModConfig.EndlessRun.Value, FreeForAll.EndlessRun.HostGrowth);
                 udpClientService.SendToAllClients(message, LiteNetLib.DeliveryMethod.ReliableOrdered);
             }
         }
         private void OnReceivedRunStarted(RunStarted started)
         {
+            FreeForAll.BigForest.SetSessionSize(started.ForestSize);
+            FreeForAll.EndlessRun.SetSession(started.IsEndless, started.EndlessGrowth);
+
             var mapData = (Assets.Scripts._Data.MapsAndStages.EMap)started.MapData;
             var stageDataName = started.StageData;
 

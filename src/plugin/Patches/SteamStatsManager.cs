@@ -17,7 +17,7 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(SteamStatsManager.QueueUpload))]
         public static bool QueueUpload_Prefix()
         {
-            if (!synchronizationService.HasNetplaySessionInitialized())
+            if (!FreeForAll.Rules.InLobby)
             {
                 return true;
             }
@@ -33,7 +33,7 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(SteamStatsManager.TryUploadStats))]
         public static bool TryUploadStats_Prefix()
         {
-            if (!synchronizationService.HasNetplaySessionInitialized())
+            if (!FreeForAll.Rules.InLobby)
             {
                 return true;
             }

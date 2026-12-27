@@ -8,6 +8,11 @@ namespace MegabonkTogether.Scripts.Modal
 {
     internal class UpdateAvailableModal : ModalBase
     {
+        /// <summary>
+        /// Blocks the game input
+        /// </summary>
+        public static bool IsShown { get; private set; }
+
         private CustomButton updateButton;
         private CustomButton closeButton;
         private readonly IAutoUpdaterService autoUpdaterService = Plugin.Services.GetService<IAutoUpdaterService>();
@@ -16,6 +21,7 @@ namespace MegabonkTogether.Scripts.Modal
 
         protected override void OnUICreated()
         {
+            IsShown = true;
             foreach (var button in WindowManager.activeWindow.allButtons)
             {
                 button.SetInteractable(false);

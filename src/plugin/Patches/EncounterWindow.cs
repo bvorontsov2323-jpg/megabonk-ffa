@@ -60,6 +60,10 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(EncounterWindows.AddEncounter))]
         public static bool AddEncounter_Prefix(EncounterWindows __instance, EEncounter rewardWindowType)
         {
+            if (FreeForAll.InstantChests.TryOpen(rewardWindowType))
+            {
+                return false;
+            }
 
             if (!synchronizationService.HasNetplaySessionStarted())
             {
@@ -94,6 +98,12 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(EncounterWindows.PopReward))]
         public static void PopReward_Postfix()
         {
+            if (FreeForAll.SelfTest.IsActive)
+            {
+                MyTime.Unpause();
+                return;
+            }
+
             if (!synchronizationService.HasNetplaySessionStarted())
             {
                 return;
@@ -112,10 +122,31 @@ namespace MegabonkTogether.Patches
         /// PopReward_Prefix prevent reward pop if player can't move yet.
         /// If we can move now, we should pop previously prevented reward as soon as possible.
         /// </summary>
+        /// <summary>
+        /// The game stays paused with an empty window if a choice fails to open. Drop this choice, a run with friends must go on.
+        /// </summary>
+        [HarmonyFinalizer]
+        [HarmonyPatch(nameof(EncounterWindows.PopReward))]
+        public static System.Exception PopReward_Finalizer(EncounterWindows __instance, System.Exception __exception)
+        {
+            if (__exception == null || !FreeForAll.Rules.InRun)
+            {
+                return __exception;
+            }
+
+            Plugin.Log.LogError($"Choice could not be opened, dropping it: {__exception}");
+            __instance.activeEncounterWindow?.gameObject.SetActive(false);
+            __instance.encounterInProgress = false;
+            MyTime.Unpause();
+            return null;
+        }
+
         [HarmonyPrefix]
         [HarmonyPatch(nameof(EncounterWindows.LateUpdate))]
         public static void LateUpdate_Prefix(EncounterWindows __instance)
         {
+            FreeForAll.ChoiceHud.Tick(__instance);
+
             if (!synchronizationService.HasNetplaySessionStarted())
             {
                 return;

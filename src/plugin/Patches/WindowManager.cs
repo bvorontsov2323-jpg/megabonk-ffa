@@ -24,7 +24,6 @@ namespace MegabonkTogether.Patches
         private static readonly IPlayerManagerService playerManagerService = Plugin.Services.GetService<IPlayerManagerService>();
         private static readonly IAutoUpdaterService autoUpdaterService = Plugin.Services.GetService<IAutoUpdaterService>();
         private static readonly IUdpClientService udpClientService = Plugin.Services.GetService<IUdpClientService>();
-        private static bool hasShownUpdateModal = false;
         private static GameObject friendliesInfoDisplay;
         private static GameObject readyStatusDisplay;
         private static MyButton previousSelectedButton = null;
@@ -59,26 +58,26 @@ namespace MegabonkTogether.Patches
                     CoroutineRunner.Instance.Stop(SpawnPlayerPortalPatches.WaitForLobbyCoroutine);
                 }
 
-                if (autoUpdaterService.IsCustomBuild() && hasShownUpdateModal) return;
-
                 Task.Run(async () =>
                 {
                     await autoUpdaterService.CheckAndUpdate();
 
                     if (autoUpdaterService.IsAnUpdateAvailable())
                     {
-                        Plugin.ShowUpdateAvailableModal();
-
-                        if (autoUpdaterService.IsCustomBuild())
+                        Scripts.MainThreadDispatcher.Enqueue(() =>
                         {
-                            hasShownUpdateModal = true;
-                        }
+                            // Never interrupt a run or a lobby that started during the download, the next visit of the menu shows it
+                            if (WindowManager.activeWindow == null || WindowManager.activeWindow.name != "Menu" || synchronizationService.HasNetplaySessionInitialized())
+                            {
+                                return;
+                            }
 
-                        if (Plugin.Instance.PlayTogetherButton == null)
-                        {
-                            return;
-                        }
-                        Plugin.Instance.PlayTogetherButton.enabled = false;
+                            Plugin.ShowUpdateAvailableModal();
+                            if (Plugin.Instance.PlayTogetherButton != null)
+                            {
+                                Plugin.Instance.PlayTogetherButton.enabled = false;
+                            }
+                        });
                     }
                 });
             }

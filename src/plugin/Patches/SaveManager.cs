@@ -24,6 +24,11 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(SaveManager.SaveStats))]
         public static bool SaveGame_Prefix()
         {
+            if (FreeForAll.SelfTest.IsActive)
+            {
+                return false;
+            }
+
             if (synchronizationService.HasNetplaySessionInitialized() || synchronizationService.IsLoadingNextLevel())
             {
                 if (!ModConfig.AllowSavesDuringNetplay.Value)
@@ -42,6 +47,11 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(SaveManager.SaveProgression))]
         public static bool SaveProgression_Prefix()
         {
+            if (FreeForAll.SelfTest.IsActive)
+            {
+                return false;
+            }
+
             if (synchronizationService.HasNetplaySessionInitialized() || synchronizationService.IsLoadingNextLevel())
             {
                 if (!ModConfig.AllowSavesDuringNetplay.Value)
@@ -60,6 +70,11 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(SaveManager.SaveConfig))]
         public static bool SaveConfig_Prefix()
         {
+            if (FreeForAll.SelfTest.IsActive)
+            {
+                return false;
+            }
+
             if (synchronizationService.HasNetplaySessionInitialized() || synchronizationService.IsLoadingNextLevel())
             {
                 if (!ModConfig.AllowSavesDuringNetplay.Value)
@@ -78,6 +93,11 @@ namespace MegabonkTogether.Patches
         [HarmonyPatch(nameof(SaveManager.SaveTemp))]
         public static bool SaveTemp_Prefix()
         {
+            if (FreeForAll.SelfTest.IsActive)
+            {
+                return false;
+            }
+
             if (synchronizationService.HasNetplaySessionInitialized() || synchronizationService.IsLoadingNextLevel())
             {
                 if (!ModConfig.AllowSavesDuringNetplay.Value)
@@ -103,9 +123,7 @@ namespace MegabonkTogether.Patches
                     return;
                 }
 
-                Plugin.Log.LogInfo("Update available - launching updater NOW...");
-                var pluginDirectory = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-                autoUpdaterService.LaunchUpdaterOnExit(pluginDirectory);
+                autoUpdaterService.ApplyUpdateOnExit();
             }
             catch (Exception ex)
             {

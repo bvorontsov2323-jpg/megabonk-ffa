@@ -817,6 +817,7 @@ namespace MegabonkTogether.Services
                         //}
                         playerToUpdate.MaxHp = playerUpdate.MaxHp;
                         playerToUpdate.MaxShield = playerUpdate.MaxShield;
+                        playerToUpdate.Difficulty = playerUpdate.Difficulty;
                         //playerToUpdate.Xp = playerUpdate.Xp;
                         playerToUpdate.Inventory = playerUpdate.Inventory;
                         playerToUpdate.Name = playerUpdate.Name;
@@ -1064,6 +1065,7 @@ namespace MegabonkTogether.Services
                         MaxHp = player.MaxHp,
                         Shield = player.Shield,
                         MaxShield = player.MaxShield,
+                        Difficulty = player.Difficulty,
                         //Xp = player.Xp,
                         Name = player.Name,
                         Inventory = player.Inventory,
@@ -1375,6 +1377,7 @@ namespace MegabonkTogether.Services
             player.MaxHp = localPlayer.MaxHp;
             player.Shield = localPlayer.Shield;
             player.MaxShield = localPlayer.MaxShield;
+            player.Difficulty = localPlayer.Difficulty;
             //player.Xp = localPlayer.Xp;
             player.Inventory = localPlayer.Inventory;
             player.Name = localPlayer.Name;

@@ -1,3 +1,13 @@
+# Megabonk FFA
+
+Fork of [Megabonk Together](https://github.com/Fcornaire/megabonk-together) by Fcornaire (GPL-2.0, see LICENSE), changed in December 2026: free for all on one big forest, endless run, everything unlocked, choices on top without pause, shared difficulty.
+
+Not affiliated with the original author, please do not report problems of this version there. Builds for the auto-updater are in the `release` branch.
+
+The original readme follows.
+
+---
+
 # megabonk-together
 
 <p align="center">

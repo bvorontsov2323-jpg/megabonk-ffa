@@ -21,6 +21,7 @@ namespace MegabonkTogether.Common.Messages
         //public uint Xp { get; set; }
         public uint Shield { get; set; }
         public uint MaxShield { get; set; }
+        public float Difficulty { get; set; }
     }
 
     [MemoryPackable]

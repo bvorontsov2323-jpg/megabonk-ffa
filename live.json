@@ -1,6 +1,6 @@
 {
-  "id": 1,
+  "id": 2,
   "base": "5.2.1",
-  "sha256": "",
-  "note": "--off"
+  "sha256": "53117a7a30ec46e733bdf56926d8a0d054d1353de3ed304bd084a5e31b385b53",
+  "note": "test: twice the enemies"
 }

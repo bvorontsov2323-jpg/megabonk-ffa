@@ -137,7 +137,9 @@ internal static class BossHealthPatch
 internal static class SteamRooms
 {
     private const string KEY = "ffa_room";
+    private const string STATE_KEY = "ffa_state";
     private const int MAX_ROOMS = 4;
+    private static string lastState = "";
     private static readonly string prefix = typeof(Plugin).Assembly.GetName().Version.ToString(3) + ":";
     private static readonly ISynchronizationService synchronizationService = Plugin.Services.GetService<ISynchronizationService>();
     private static readonly List<CustomButton> buttons = [];
@@ -157,6 +159,7 @@ internal static class SteamRooms
             {
                 nextRefresh = Time.unscaledTime + 2f;
                 Publish();
+                CheckFriends();
             }
 
             ShowRooms(isRefresh);
@@ -164,6 +167,7 @@ internal static class SteamRooms
         catch (Exception ex)
         {
             hasFailed = true; // The code still works
+            SteamFriends.SetRichPresence(STATE_KEY, "failed: " + ex.GetType().Name);
             Clear();
             Plugin.Log.LogWarning($"[Live] No rooms over Steam: {ex}");
         }
@@ -176,9 +180,36 @@ internal static class SteamRooms
         var room = isOpen ? mode.RoomCode ?? "" : "";
         if (room == published) return;
 
-        SteamFriends.SetRichPresence(KEY, room == "" ? "" : prefix + room);
+        var isAccepted = SteamFriends.SetRichPresence(KEY, room == "" ? "" : prefix + room);
+        if (!isAccepted) Plugin.Log.LogWarning("[Live] Steam refused the status");
         published = room;
         Plugin.Log.LogInfo(room == "" ? "[Live] Room hidden from Steam friends" : "[Live] Room visible for Steam friends");
+    }
+
+    /// <summary>
+    /// Ask Steam for the status of every friend in the game, and log what comes back (no names)
+    /// </summary>
+    private static void CheckFriends()
+    {
+        SteamFriends.SetRichPresence(STATE_KEY, $"{prefix}9 sees {rooms.Count}");
+
+        var app = SteamUtils.GetAppID().m_AppId;
+        var count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
+        var state = $"me {SteamFriends.GetPersonaState()}, friends {count}, in the game:";
+        for (var i = 0; i < count; i++)
+        {
+            var id = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
+            if (!SteamFriends.GetFriendGamePlayed(id, out var game) || (uint)(game.m_gameID.m_GameID & 0xFFFFFF) != app) continue;
+
+            SteamFriends.RequestFriendRichPresence(id);
+            var hasRoom = !string.IsNullOrEmpty(SteamFriends.GetFriendRichPresence(id, KEY));
+            state += $" [keys {SteamFriends.GetFriendRichPresenceKeyCount(id)}, room {hasRoom}, mod '{SteamFriends.GetFriendRichPresence(id, STATE_KEY)}']";
+        }
+
+        if (state == lastState) return;
+
+        lastState = state;
+        Plugin.Log.LogInfo("[Live] Steam: " + state);
     }
 
     private static void ShowRooms(bool isRefresh)

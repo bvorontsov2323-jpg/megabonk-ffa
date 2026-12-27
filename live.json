@@ -1,6 +1,6 @@
 {
-  "id": 8,
+  "id": 9,
   "base": "5.2.1",
-  "sha256": "af9ca61219912572c9b1c7b1794b2286dbe60ff796ec1aa6757b75c406a38e31",
-  "note": "spread start, glued player fixed, ban and refresh counters"
+  "sha256": "6486caeb8504d9b1443a26c28c3ad452e6c5f5acd4a276c0c26fdaf446b7ec83",
+  "note": "room list check"
 }

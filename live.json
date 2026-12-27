@@ -1,6 +1,6 @@
 {
-  "id": 7,
+  "id": 8,
   "base": "5.2.1",
-  "sha256": "01de26ed7b1f1ea8e3e5af3cc676e1d76f4e9987c746444c413fadf57f12247a",
+  "sha256": "af9ca61219912572c9b1c7b1794b2286dbe60ff796ec1aa6757b75c406a38e31",
   "note": "spread start, glued player fixed, ban and refresh counters"
 }

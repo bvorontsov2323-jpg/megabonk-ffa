@@ -4,11 +4,16 @@ using Assets.Scripts.Inventory__Items__Pickups.Chests;
 using Assets.Scripts.Actors.Enemies;
 using HarmonyLib;
 using MegabonkTogether;
+using MegabonkTogether.Common.Models;
 using MegabonkTogether.FreeForAll;
+using MegabonkTogether.Scripts;
 using MegabonkTogether.Services;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Linq;
+using Steamworks;
+using TMPro;
+using UnityEngine;
 
 /// <summary>
 /// Everything changed since 5.2.1, sent into the running games by live.sh.
@@ -117,6 +122,99 @@ internal static class BossHealthPatch
         if (Rules.InRun && enemyFlag == EEnemyFlag.SummonerMiniboss)
         {
             __result /= 1f + (Math.Max(1, playerManagerService.GetAllPlayersAlive().Count()) - 1) * 0.1f;
+        }
+    }
+}
+
+/// <summary>
+/// Join a friend without typing the code: the host writes it into his Steam status, which only his Steam friends in the same game can read.
+/// Join with an empty code field takes the room of a friend.
+/// </summary>
+internal static class SteamRooms
+{
+    private const string KEY = "ffa_room";
+    private static readonly ISynchronizationService synchronizationService = Plugin.Services.GetService<ISynchronizationService>();
+    private static readonly string prefix = typeof(Plugin).Assembly.GetName().Version.ToString(3) + ":";
+    private static float nextTick;
+    private static string published = "";
+    private static bool hasFailed;
+
+    public static void Tick()
+    {
+        if (hasFailed || Time.unscaledTime < nextTick) return;
+
+        nextTick = Time.unscaledTime + 2f;
+        try
+        {
+            var mode = Plugin.Instance.Mode;
+            var isOpen = mode.Mode == NetworkModeType.Friendlies && mode.Role == Role.Host && !synchronizationService.HasNetplaySessionStarted();
+            var room = isOpen ? mode.RoomCode ?? "" : "";
+            if (room != published)
+            {
+                SteamFriends.SetRichPresence(KEY, room == "" ? "" : prefix + room);
+                published = room;
+                Plugin.Log.LogInfo(room == "" ? "[Live] Room hidden from Steam friends" : "[Live] Room visible for Steam friends");
+            }
+
+            var input = Plugin.Instance.NetworkTab == null ? null : GetInput(Plugin.Instance.NetworkTab);
+            if (input == null || !input.gameObject.activeInHierarchy) return;
+
+            var placeholder = input.placeholder?.GetComponent<TextMeshProUGUI>();
+            if (placeholder == null) return;
+
+            var text = Find(out _, out var friend) ? $"{friend}: press Join" : "No open room yet";
+            if (placeholder.text != text) placeholder.text = text;
+        }
+        catch (Exception ex)
+        {
+            hasFailed = true; // The code still works
+            Plugin.Log.LogWarning($"[Live] No rooms over Steam: {ex}");
+        }
+    }
+
+    public static bool Find(out string code, out string friend)
+    {
+        var count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
+        for (var i = 0; i < count; i++)
+        {
+            var id = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
+            var room = SteamFriends.GetFriendRichPresence(id, KEY);
+            if (string.IsNullOrEmpty(room) || !room.StartsWith(prefix)) continue;
+
+            code = room.Substring(prefix.Length);
+            if (code.Length > 10 || !code.All(char.IsLetterOrDigit)) continue;
+
+            friend = SteamFriends.GetFriendPersonaName(id) ?? "Friend";
+            if (friend.Length > 14) friend = friend.Substring(0, 14);
+            return true;
+        }
+
+        code = friend = "";
+        return false;
+    }
+
+    public static TMP_InputField GetInput(NetworkMenuTab tab) => AccessTools.Field(typeof(NetworkMenuTab), "codeInput").GetValue(tab) as TMP_InputField;
+}
+
+[HarmonyPatch(typeof(WindowManager), nameof(WindowManager.Update))]
+internal static class SteamRoomsTickPatch
+{
+    public static void Postfix() => SteamRooms.Tick();
+}
+
+[HarmonyPatch(typeof(NetworkMenuTab), "OnJoinClicked")]
+internal static class JoinWithoutCodePatch
+{
+    public static void Prefix(NetworkMenuTab __instance)
+    {
+        try
+        {
+            var input = SteamRooms.GetInput(__instance);
+            if (input != null && string.IsNullOrWhiteSpace(input.text) && SteamRooms.Find(out var code, out _)) input.text = code;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[Live] {ex}");
         }
     }
 }

@@ -1,6 +1,6 @@
 {
-  "id": 4,
+  "id": 5,
   "base": "5.2.1",
-  "sha256": "d8abe1b781822b1675a95226b1ef8f11634f66ecf53c94c3fdd0234cedb20e2a",
-  "note": "chests cost gold and open once, a boss for every player"
+  "sha256": "4bc0b743052dbcad5a3309f680de0b86f1a4835693a6758920abfb3a513c639a",
+  "note": "join friends without a code"
 }

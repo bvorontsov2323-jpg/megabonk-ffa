@@ -1,4 +1,5 @@
 using Assets.Scripts.Actors.Enemies;
+using MegabonkTogether.FreeForAll;
 using MegabonkTogether.Services;
 using Microsoft.Extensions.DependencyInjection;
 using MonoMod.Utils;
@@ -10,6 +11,7 @@ namespace MegabonkTogether.Scripts.Enemies
     public class TargetSwitcher : MonoBehaviour
     {
         private Enemy enemy;
+        private bool isClosestOnly = false;
         private float timer = 0f;
         private float delay = 0f;
         private float switchMaxDistance = 100f;
@@ -31,7 +33,9 @@ namespace MegabonkTogether.Scripts.Enemies
         {
             enemy = targetEnemy;
             enemyData = DynamicData.For(enemy);
+            isClosestOnly = Rules.InRun;
             ResetTimer();
+            if (isClosestOnly) delay = Random.Range(0.5f, 1.5f);
 
             if (pickACloseTarget)
             {
@@ -118,6 +122,12 @@ namespace MegabonkTogether.Scripts.Enemies
             {
                 if (!synchronizationService.HasNetplaySessionStarted()) return;
 
+                if (isClosestOnly)
+                {
+                    TickClosest();
+                    return;
+                }
+
                 PickANewTarget();
                 if (currentTarget.transform == null)
                 {
@@ -131,6 +141,21 @@ namespace MegabonkTogether.Scripts.Enemies
                 }
                 ResetTimer();
             }
+        }
+
+        /// <summary>
+        /// Free for all: always run to the closest player
+        /// </summary>
+        private void TickClosest()
+        {
+            timer = 0f;
+            delay = Random.Range(0.4f, 0.6f); // Not all of them in the same frame
+
+            var currentId = enemyData.Get<uint?>("targetId");
+            if (!currentId.HasValue) return;
+
+            var closer = EnemyBudget.FindCloserTarget(enemy.transform.position, currentId.Value);
+            if (closer.HasValue) EnemyBudgetPatches.SetTarget(enemy, closer.Value);
         }
 
         private bool CanSwitch()

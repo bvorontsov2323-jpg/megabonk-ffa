@@ -129,6 +129,7 @@ namespace MegabonkTogether.FreeForAll
         public static void EnemyManagerStart_Postfix(EnemyManager __instance)
         {
             EndlessRun.OnStageStarted(__instance.summonerController);
+            EnemyBudget.Reset();
         }
 
         [HarmonyPrefix]

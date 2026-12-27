@@ -4,7 +4,7 @@
     <TargetFramework>net6.0</TargetFramework>
     <AssemblyName>MegabonkTogether</AssemblyName>
     <Product>MegabonkTogether</Product>
-    <Version>5.2.0</Version>
+    <Version>5.2.1</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <RestoreAdditionalProjectSources>
@@ -43,6 +43,11 @@
 	<PackageReference Include="Profanity.Detector" Version="0.1.8" />
 	<PackageReference Include="TextCopy" Version="6.2.1" />
 	<PackageReference Include="Tomlyn" Version="0.17.0" />
+	</ItemGroup>
+
+	<!-- The patches sent into a running game, see FreeForAll/LiveUpdater.cs -->
+	<ItemGroup>
+		<InternalsVisibleTo Include="MegabonkTogether.Live" />
 	</ItemGroup>
 
 	<!-- Set default paths -->

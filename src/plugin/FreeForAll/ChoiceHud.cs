@@ -26,6 +26,8 @@ namespace MegabonkTogether.FreeForAll
     {
         private const float OPEN_DELAY = 0.25f; // Prevent picking by accident when several choices are chained
 
+        private const float BUTTON_SCALE = 1.3f; // The labels are hard to read on the small panel
+
         private static readonly KeyCode[] numberKeys =
         [
             KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Alpha5,
@@ -38,6 +40,7 @@ namespace MegabonkTogether.FreeForAll
         private static bool isPicking;
         private static bool navigationDisabled;
         private static bool isOverlayHidden;
+        private static string titleBeforeBanish = "";
 
         /// <summary>
         /// The hud is used in netplay with keyboard and mouse. A controller keeps the normal windows, it has no number keys.
@@ -119,11 +122,15 @@ namespace MegabonkTogether.FreeForAll
 
         private static void TickLevelup(LevelupScreen screen, bool canPick)
         {
-            var hint = "";
-            if (IsVisible(screen.b_refresh)) hint += $"  [{ModConfig.RefreshKey.Value}] refresh";
-            if (IsVisible(screen.b_banish)) hint += $"  [{ModConfig.BanishKey.Value}] banish";
-            if (IsVisible(screen.b_skip) || IsVisible(screen.b_leave)) hint += $"  [{ModConfig.SkipKey.Value}] skip";
-            AddHint(screen.t_title, hint);
+            AddKey(screen.b_refresh, ModConfig.RefreshKey.Value);
+            AddKey(screen.b_banish, ModConfig.BanishKey.Value);
+            AddKey(screen.b_skip, ModConfig.SkipKey.Value);
+            AddKey(screen.b_leave, ModConfig.SkipKey.Value);
+
+            SpreadButtons(screen);
+
+            var isBanishing = screen.upgradePicker.banishMode;
+            ShowBanishMode(screen, isBanishing);
 
             var buttons = screen.upgradePicker.buttons;
             var picked = -1;
@@ -151,8 +158,9 @@ namespace MegabonkTogether.FreeForAll
             }
             else if (banish && IsVisible(screen.b_banish))
             {
-                if (screen.upgradePicker.banishMode) Pick(screen.upgradePicker.StopBanishMode);
-                else Pick(screen.StartBanish);
+                // No delay, the number can follow at once
+                if (isBanishing) Pick(screen.upgradePicker.StopBanishMode, false);
+                else Pick(screen.StartBanish, false);
             }
             else if (skip && IsVisible(screen.b_leave))
             {
@@ -162,6 +170,65 @@ namespace MegabonkTogether.FreeForAll
             {
                 Pick(screen.Skip);
             }
+        }
+
+        /// <summary>
+        /// The window object covers the whole screen, the frame is the one which holds the title and the buttons
+        /// </summary>
+        private static RectTransform GetVisiblePanel(LevelupScreen screen)
+        {
+            var window = screen.window.GetComponent<RectTransform>();
+            var parent = screen.t_title.transform.parent;
+            while (parent != null && !screen.b_refresh.transform.IsChildOf(parent)) parent = parent.parent;
+
+            var panel = parent?.GetComponent<RectTransform>();
+            return panel == null || window == null || panel.rect.width > window.rect.width * 0.9f ? null : panel;
+        }
+
+        /// <summary>
+        /// Room for the bigger buttons
+        /// </summary>
+        private static void SpreadButtons(LevelupScreen screen)
+        {
+            var layout = screen.b_refresh?.transform.parent?.GetComponent<HorizontalLayoutGroup>();
+            if (layout == null || layout.childScaleWidth) return;
+
+            layout.childScaleWidth = true;
+            layout.childScaleHeight = true;
+        }
+
+        /// <summary>
+        /// The red overlay of the game is made for the whole screen, keep it on the panel
+        /// </summary>
+        private static void ShowBanishMode(LevelupScreen screen, bool isBanishing)
+        {
+            if (screen.t_title == null) return;
+
+            var banishTitle = $"<color=#FF8070>BANISH: press a number, [{ModConfig.BanishKey.Value}] cancel</color>";
+            if (!isBanishing)
+            {
+                if (screen.t_title.text == banishTitle) screen.t_title.text = titleBeforeBanish;
+                return;
+            }
+
+            if (screen.t_title.text != banishTitle)
+            {
+                titleBeforeBanish = screen.t_title.text;
+                screen.t_title.text = banishTitle;
+            }
+
+            var overlay = screen.upgradePicker.banisModeOverlay?.GetComponent<RectTransform>();
+            var panel = GetVisiblePanel(screen);
+            if (overlay == null) return;
+            if (panel == null)
+            {
+                overlay.sizeDelta = Vector2.zero; // Better none than a red screen
+                return;
+            }
+
+            overlay.anchorMin = overlay.anchorMax = overlay.pivot = new Vector2(0.5f, 0.5f);
+            overlay.sizeDelta = panel.rect.size;
+            overlay.position = panel.TransformPoint(panel.rect.center);
         }
 
         private static void TickGeneric(EncounterUi ui, bool canPick)
@@ -178,8 +245,12 @@ namespace MegabonkTogether.FreeForAll
                 {
                     if (!IsVisible(button) || number >= numberKeys.Length) continue;
 
-                    AddNumber(button.t_description, number);
+                    var isDecline = button.index >= ui.offers.Length;
+                    if (isDecline) AddPrefix(button.t_description, $"[{ModConfig.SkipKey.Value}] ");
+                    else AddNumber(button.t_description, number);
+
                     if (IsPressed(numberKeys[number])) picked = button;
+                    if (isDecline && IsPressed(ModConfig.SkipKey.Value)) picked = button;
                     number++;
                 }
             }
@@ -210,7 +281,7 @@ namespace MegabonkTogether.FreeForAll
             else if (close) Pick(ui.CloseScreen);
         }
 
-        private static void Pick(Action action)
+        private static void Pick(Action action, bool isNextChoiceDelayed = true)
         {
             isPicking = true;
             try
@@ -220,7 +291,7 @@ namespace MegabonkTogether.FreeForAll
             finally
             {
                 isPicking = false;
-                openedAt = Time.unscaledTime; // The next choice of the queue may reuse the same window
+                if (isNextChoiceDelayed) openedAt = Time.unscaledTime; // The next choice of the queue may reuse the same window
             }
         }
 
@@ -334,21 +405,45 @@ namespace MegabonkTogether.FreeForAll
 
         private static void AddNumber(TMPro.TextMeshProUGUI text, int index)
         {
+            AddPrefix(text, $"[{(index + 1) % 10}] ");
+        }
+
+        /// <summary>
+        /// Write the key on the button, "[B] BANISH"
+        /// </summary>
+        private static void AddKey(Component button, KeyCode key)
+        {
+            if (!IsVisible(button)) return;
+
+            var wrapper = button.GetComponentInChildren<ButtonTextWrapper>();
+            var text = wrapper?.t_text;
             if (text == null) return;
 
-            var prefix = $"[{(index + 1) % 10}] ";
+            button.transform.localScale = new Vector3(BUTTON_SCALE, BUTTON_SCALE, 1f);
+            if ((text.text ?? "").StartsWith($"[{key}] ") && Time.unscaledTime - openedAt > 0.5f) return;
+
+            AddPrefix(text, $"[{key}] ");
+            text.ForceMeshUpdate();
+            wrapper.Refresh(); // The width of the button follows its text
+        }
+
+        private static void AddPrefix(TMPro.TextMeshProUGUI text, string prefix)
+        {
+            if (text == null) return;
+
             var current = text.text ?? "";
             if (!current.StartsWith(prefix)) text.text = prefix + current;
         }
 
         private static void AddHint(TMPro.TextMeshProUGUI text, string hint)
         {
-            if (text == null || hint.Length == 0) return;
+            if (text == null) return;
 
             const string marker = "<size=60%>";
             var current = text.text ?? "";
             var start = current.IndexOf(marker, StringComparison.Ordinal);
-            var wanted = (start >= 0 ? current[..start] : current) + marker + hint + "</size>";
+            var title = start >= 0 ? current[..start] : current;
+            var wanted = hint.Length == 0 ? title : title + marker + hint + "</size>";
             if (current != wanted) text.text = wanted;
         }
 

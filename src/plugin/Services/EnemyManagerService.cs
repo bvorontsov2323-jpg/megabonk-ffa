@@ -24,6 +24,7 @@ namespace MegabonkTogether.Services
         public void ResetForNextLevel();
         public void ApplyRetargetedEnemies(IEnumerable<(uint, uint)> enemy_NewTargetids, IEnumerable<(uint, Rigidbody)> playerId_rigidbody);
         public void InitializeSwitcher(TargetSwitcher switcher, EEnemyFlag enemyFlag, EEnemy enemyName);
+        public Dictionary<uint, int> CountEnemiesByTarget();
 
         public void AddReviverEnemy_Name(Enemy enemy, string netplayName);
         public string GetReviverEnemy_Name(Enemy enemy);
@@ -42,6 +43,20 @@ namespace MegabonkTogether.Services
         private const float POSITION_TRESHOLD = 0.1f;
         private const float YAW_TRESHOLD = 5.0f;
         private const ushort HP_TRESHOLD = 1;
+
+        public Dictionary<uint, int> CountEnemiesByTarget()
+        {
+            var counts = new Dictionary<uint, int>();
+            foreach (var enemy in spawnedEnemies.Values)
+            {
+                if (enemy == null) continue;
+
+                var id = DynamicData.For(enemy).Get<uint?>("targetId");
+                if (id.HasValue) counts[id.Value] = counts.GetValueOrDefault(id.Value) + 1;
+            }
+
+            return counts;
+        }
 
         /// <summary>
         /// Server side, retarget enemies when a player dies (or other use case ? )

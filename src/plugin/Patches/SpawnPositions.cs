@@ -29,7 +29,10 @@ namespace MegabonkTogether.Patches
                 var isServer = synchronizationService.IsServerMode();
                 if (isServer.HasValue && isServer.Value)
                 {
-                    var randomPlayerId = playerManagerService.GetRandomPlayerAliveConnectionId();
+                    if (!FreeForAll.EnemyBudgetPatches.TryPickTarget(out var randomPlayerId))
+                    {
+                        randomPlayerId = playerManagerService.GetRandomPlayerAliveConnectionId();
+                    }
 
                     if (randomPlayerId.HasValue)
                     {

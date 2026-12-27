@@ -1,4 +1,6 @@
+using Assets.Scripts._Data.ShopItems;
 using Assets.Scripts.Inventory__Items__Pickups;
+using Assets.Scripts.Managers;
 using Assets.Scripts.Saves___Serialization.Progression.Achievements;
 using Assets.Scripts.Saves___Serialization.Progression.Unlocks;
 using HarmonyLib;
@@ -60,6 +62,33 @@ namespace MegabonkTogether.FreeForAll
         public static void AvailableSlots_Postfix(ref int __result)
         {
             if (ModConfig.UnlockEverything.Value && Rules.InLobby) __result = ALL_SLOTS;
+        }
+    }
+
+    /// <summary>
+    /// Everybody has all the refreshes, skips and banishes of the shop. Without any, the button is not even there.
+    /// </summary>
+    [HarmonyPatch(typeof(PlayerInventory))]
+    internal static class ChoiceToolPatches
+    {
+        [HarmonyPostfix]
+        [HarmonyPatch(nameof(PlayerInventory.InitSkipRefreshBanish))]
+        public static void InitSkipRefreshBanish_Postfix(PlayerInventory __instance)
+        {
+            if (!ModConfig.UnlockEverything.Value || !Rules.InLobby)
+            {
+                return;
+            }
+
+            __instance.refreshes += GetNotBought(EShopItem.Refresh);
+            __instance.skips += GetNotBought(EShopItem.Skip);
+            __instance.banishes += GetNotBought(EShopItem.Banish);
+        }
+
+        private static int GetNotBought(EShopItem item)
+        {
+            var data = DataManager.Instance?.GetShopItemData(item);
+            return data == null ? 0 : System.Math.Max(0, data.GetMaxLevel() - data.GetLevel());
         }
     }
 }

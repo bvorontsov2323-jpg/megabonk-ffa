@@ -40,6 +40,11 @@ namespace MegabonkTogether.Services
                 return 400; // Keep the original cap during Final Swarm
             }
 
+            if (FreeForAll.Rules.InRun && FreeForAll.LiveTuning.MaxEnemies > 0)
+            {
+                return FreeForAll.LiveTuning.MaxEnemies;
+            }
+
             return GetDifficultyLevelByPlayers() switch
             {
                 DifficultyLevel.Quad or DifficultyLevel.Five or DifficultyLevel.Six => 600,
@@ -84,6 +89,10 @@ namespace MegabonkTogether.Services
             };
 
             float playerScaling = 1f + (PlayersCount - 1) * hpScalingPerAdditionalPlayer;
+            if (FreeForAll.Rules.InRun && enemyFlag is EEnemyFlag.None or EEnemyFlag.Elite)
+            {
+                playerScaling = 1f; // There are more of them instead, everybody fights alone
+            }
 
             float stageMultiplier = StageIndex switch
             {

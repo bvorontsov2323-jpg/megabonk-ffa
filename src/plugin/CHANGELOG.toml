@@ -6,6 +6,16 @@
 #     "Change 2 description",
 # ]
 
+[version."5.2.1"]
+changes = [
+    "Keys are written on the buttons: [B] banish, [X] skip or leave, [Z] refresh",
+    "Banish: press B, then the number",
+    "Everybody has the maximum of banishes, skips and refreshes",
+    "Four players apart get four times the enemies of a solo run",
+    "Enemies appear around every player and always run to the closest one",
+    "Small patches are loaded into the running game, no restart needed (CheckForUpdates = false turns this off)"
+]
+
 [version."5.2.0"]
 changes = [
     "FFA: big forest, endless run, shared difficulty, choices on top without pause",

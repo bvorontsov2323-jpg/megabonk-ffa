@@ -210,6 +210,8 @@ namespace MegabonkTogether
             GameObject.DontDestroyOnLoad(goNetworkHandler);
             NetworkHandler = goNetworkHandler.AddComponent<NetworkHandler>();
 
+            FreeForAll.LiveUpdater.Initialize();
+
             var goNetPlayersDisplayer = new GameObject("NetPlayersDisplayer");
             GameObject.DontDestroyOnLoad(goNetPlayersDisplayer);
             NetPlayersDisplayer = goNetPlayersDisplayer.AddComponent<NetPlayersDisplayer>();

@@ -69,7 +69,7 @@ namespace MegabonkTogether.Patches.Enemies
                     DynamicData.For(__instance).Set("targetId", host.ConnectionId);
                 }
 
-                var switcher = __instance.gameObject.AddComponent<TargetSwitcher>();
+                var switcher = __instance.gameObject.GetComponent<TargetSwitcher>() ?? __instance.gameObject.AddComponent<TargetSwitcher>(); // Enemies are reused
                 if (__instance.enemyData.enemyName == Actors.Enemies.EEnemy.GhostGrave1
                     || __instance.enemyData.enemyName == Actors.Enemies.EEnemy.GhostGrave2
                     || __instance.enemyData.enemyName == Actors.Enemies.EEnemy.GhostGrave3

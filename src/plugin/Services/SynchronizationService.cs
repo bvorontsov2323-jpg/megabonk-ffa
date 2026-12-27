@@ -1701,7 +1701,7 @@ namespace MegabonkTogether.Services
                 return;
             }
 
-            if (ePickup == EPickup.Xp && !IsSharedExperienceEnabled())
+            if (ePickup == EPickup.Xp && !IsSharedExperienceEnabled() && !FreeForAll.Rules.InRun) // Everybody has enough enemies there
             {
                 pickup.value = gameBalanceService.GetPickupXpValue();
             }
@@ -2992,15 +2992,19 @@ namespace MegabonkTogether.Services
             }
 
 
-            var rand = UnityEngine.Random.Range(0, playerManagerService.GetAllPlayersAlive().Count());
-            var randomPlayer = playerManagerService.GetAllPlayersAlive().ElementAt(rand);
-            DynamicData.For(enemy).Set("targetId", randomPlayer.ConnectionId); //Random target
+            var attackTargetId = targetId.Value;
+            if (!FreeForAll.Rules.InRun) // Players can be far from each other there, it attacks the one it follows
+            {
+                var rand = UnityEngine.Random.Range(0, playerManagerService.GetAllPlayersAlive().Count());
+                attackTargetId = playerManagerService.GetAllPlayersAlive().ElementAt(rand).ConnectionId;
+                DynamicData.For(enemy).Set("targetId", attackTargetId); //Random target
+            }
 
             IGameNetworkMessage message = new SpawnedEnemySpecialAttack
             {
                 EnemyId = enemySpawned.Key,
                 AttackName = attack.attackName,
-                TargetId = randomPlayer.ConnectionId
+                TargetId = attackTargetId
             };
 
             udpClientService.SendToAllClients(message, LiteNetLib.DeliveryMethod.ReliableOrdered);

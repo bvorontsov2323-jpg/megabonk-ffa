@@ -9,6 +9,7 @@
 [version."5.2.0"]
 changes = [
     "FFA: big forest, endless run, shared difficulty, choices on top without pause",
+    "All 4 weapon slots and 4 tome slots are open for everybody",
     "The mod now updates itself"
 ]
 

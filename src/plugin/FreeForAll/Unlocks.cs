@@ -1,3 +1,4 @@
+using Assets.Scripts.Inventory__Items__Pickups;
 using Assets.Scripts.Saves___Serialization.Progression.Achievements;
 using Assets.Scripts.Saves___Serialization.Progression.Unlocks;
 using HarmonyLib;
@@ -42,6 +43,23 @@ namespace MegabonkTogether.FreeForAll
         public static void IsUnlocked_Postfix(UnlockableBase __0, ref bool __result)
         {
             if (__0 != null && IsActive) __result = true;
+        }
+    }
+
+    /// <summary>
+    /// All the slots are open for everybody. The game gives 2 of each and sells the others in the shop.
+    /// </summary>
+    [HarmonyPatch(typeof(InventoryUtility))]
+    internal static class SlotPatches
+    {
+        private const int ALL_SLOTS = 4; // GetNumMaxWeaponSlots and GetNumMaxTomeSlots, inlined in the game
+
+        [HarmonyPostfix]
+        [HarmonyPatch(nameof(InventoryUtility.GetNumAvailableWeaponSlots))]
+        [HarmonyPatch(nameof(InventoryUtility.GetNumAvailableTomeSlots))]
+        public static void AvailableSlots_Postfix(ref int __result)
+        {
+            if (ModConfig.UnlockEverything.Value && Rules.InLobby) __result = ALL_SLOTS;
         }
     }
 }

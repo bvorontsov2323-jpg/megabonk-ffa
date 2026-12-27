@@ -7,6 +7,8 @@ using Assets.Scripts.Managers;
 using Assets.Scripts.Menu.Shop;
 using Assets.Scripts.UI.InGame.Rewards;
 using Assets.Scripts.Utility;
+using Assets.Scripts.Inventory__Items__Pickups;
+using MegabonkTogether.Configuration;
 using MegabonkTogether.Helpers;
 using MegabonkTogether.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,6 +79,10 @@ namespace MegabonkTogether.FreeForAll
             foreach (var weapon in DataManager.Instance.unsortedWeapons) if (weapon.isEnabled) enabled++;
             Check($"all {enabled} weapons are available", UnlockUtility.GetAvailableWeapons().Count == enabled);
             Log($"available: weapons={UnlockUtility.GetAvailableWeapons().Count} of {DataManager.Instance.unsortedWeapons.Count}, tomes={UnlockUtility.GetAvailableTomes().Count} of {DataManager.Instance.unsortedTomes.Count}");
+            ModConfig.UnlockEverything.Value = false;
+            var bought = (InventoryUtility.GetNumAvailableWeaponSlots(), InventoryUtility.GetNumAvailableTomeSlots());
+            ModConfig.UnlockEverything.Value = true;
+            Check($"4 weapon and 4 tome slots (bought: {bought.Item1} and {bought.Item2})", InventoryUtility.GetNumAvailableWeaponSlots() == 4 && InventoryUtility.GetNumAvailableTomeSlots() == 4);
             Screenshot("1-start");
 
             var inventory = GameManager.Instance.player.inventory;
@@ -145,13 +151,14 @@ namespace MegabonkTogether.FreeForAll
 
         private static IEnumerator TestDifficulty(System.Collections.Generic.List<GameObject> objects)
         {
-            Check("starts at zero", SharedDifficulty.Total == 0f && PlayerStats.GetStat(EStat.Difficulty) == 0f);
+            var before = SharedDifficulty.Own; // The items picked above can give some, like Skuleg
+            Check($"starts with our own difficulty ({before})", SharedDifficulty.Total == before && Mathf.Approximately(PlayerStats.GetStat(EStat.Difficulty), before));
 
             var shrines = objects.Where(o => o != null).Select(o => o.GetComponent<InteractableShrineGreed>()).Where(o => o != null).Take(2).ToList();
             shrines[0].Interact();
             yield return new WaitForSeconds(1f);
             var own = SharedDifficulty.Own;
-            Check($"own greed shrine adds difficulty ({own})", own > 0f && Mathf.Approximately(PlayerStats.GetStat(EStat.Difficulty), own));
+            Check($"own greed shrine adds difficulty ({own})", own > before && Mathf.Approximately(PlayerStats.GetStat(EStat.Difficulty), own));
 
             Plugin.CAN_SEND_MESSAGES = false;
             shrines[1].Interact();
